@@ -917,15 +917,32 @@ Object.entries(CATS).forEach(([c,o])=>{
  b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);[qLayer,qShape].forEach(l=>on?map.addLayer(l):map.removeLayer(l))};chips.appendChild(b);}
 {const b=document.createElement('button');b.id='chip-sic';b.setAttribute('aria-pressed','false');b.innerHTML='<span class="dot" style="background:#c62828"></span>Sicurezza';
  b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);on?map.addLayer(sLayer):map.removeLayer(sLayer)};chips.appendChild(b);}
-{const b=document.createElement('button'); b.textContent='Dove sono'; let lm=null, lc=null, wid=null;
- const stop=()=>{ if(wid!=null) navigator.geolocation.clearWatch(wid); wid=null; if(lm){ map.removeLayer(lm); map.removeLayer(lc); lm=lc=null; } b.style.fontWeight=''; };
+{const b=document.createElement('button'); b.textContent='Dove sono'; let lm=null, lc=null, wid=null, lh=null, hdg=null, hOn=false;
+ map.createPane('heading').style.zIndex=399; map.getPane('heading').style.pointerEvents='none';
+ const hIcon=L.divIcon({className:'',iconSize:[90,90],iconAnchor:[45,45],html:'<svg class="hcone" width="90" height="90" viewBox="-45 -45 90 90" style="display:block;transform-origin:50% 50%"><defs><radialGradient id="hg" cx="0" cy="0" r="45" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1a73e8" stop-opacity=".85"/><stop offset="1" stop-color="#1a73e8" stop-opacity=".08"/></radialGradient></defs><path d="M0 0 L-24 -38 A45 45 0 0 1 24 -38 Z" fill="url(#hg)"/></svg>'});
+ const hDraw=()=>{ if(!lm||hdg==null) return; if(!lh) lh=L.marker(lm.getLatLng(),{icon:hIcon,pane:'heading',interactive:false,keyboard:false}).addTo(map); else lh.setLatLng(lm.getLatLng());
+   const el=lh.getElement(), s=el&&el.querySelector('.hcone'); if(s) s.style.transform='rotate('+hdg.toFixed(1)+'deg)'; };
+ const hEvt=e=>{ let h=null;
+   if(typeof e.webkitCompassHeading==='number'&&e.webkitCompassHeading>=0) h=e.webkitCompassHeading;
+   else if(e.absolute&&typeof e.alpha==='number') h=360-e.alpha;
+   if(h==null||isNaN(h)) return;
+   const so=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(typeof window.orientation==='number'?window.orientation:0);
+   h=((h+so)%360+360)%360;
+   if(hdg==null) hdg=h; else{ const d=((h-hdg+540)%360)-180; if(Math.abs(d)<1.5) return; hdg=((hdg+d*.35)%360+360)%360; }
+   hDraw(); };
+ const hStart=()=>{ if(hOn) return; const D=window.DeviceOrientationEvent; if(!D) return;
+   const go=()=>{ hOn=true; window.addEventListener('deviceorientationabsolute',hEvt); window.addEventListener('deviceorientation',hEvt); };
+   if(typeof D.requestPermission==='function'){ D.requestPermission().then(r=>{ if(r==='granted') go(); else toast('Bussola non concessa: il punto blu resta senza freccia di direzione.'); }).catch(()=>{}); }
+   else go(); };
+ const hStop=()=>{ if(hOn){ window.removeEventListener('deviceorientationabsolute',hEvt); window.removeEventListener('deviceorientation',hEvt); hOn=false; } hdg=null; if(lh){ map.removeLayer(lh); lh=null; } };
+ const stop=()=>{ if(wid!=null) navigator.geolocation.clearWatch(wid); wid=null; hStop(); if(lm){ map.removeLayer(lm); map.removeLayer(lc); lm=lc=null; } b.style.fontWeight=''; };
  b.onclick=()=>{
    if(!navigator.geolocation){ toast('Questo browser non fornisce la posizione.'); return; }
    if(wid!=null){ stop(); return; }
-   b.style.fontWeight='700'; let first=true;
+   b.style.fontWeight='700'; let first=true; hStart();
    wid=navigator.geolocation.watchPosition(p=>{ const ll=[p.coords.latitude,p.coords.longitude];
-     if(!lm){ lc=L.circle(ll,{radius:p.coords.accuracy,color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false}).addTo(map); lm=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map); }
-     else{ lm.setLatLng(ll); lc.setLatLng(ll).setRadius(p.coords.accuracy); }
+     if(!lm){ lc=L.circle(ll,{radius:p.coords.accuracy,color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false}).addTo(map); lm=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map); hDraw(); }
+     else{ lm.setLatLng(ll); lc.setLatLng(ll).setRadius(p.coords.accuracy); hDraw(); }
      if(first){ first=false; map.setView(ll,Math.max(map.getZoom(),16)); } },
     e=>{ stop(); toast(e.code===1?'Posizione negata: il browser non la concede a questa pagina. Controlla i permessi di posizione del browser.':'Posizione non disponibile in questo momento: riprova all\'aperto.'); },
     {enableHighAccuracy:true,maximumAge:5000,timeout:20000}); };
